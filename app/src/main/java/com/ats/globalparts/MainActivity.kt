@@ -7,6 +7,8 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -35,6 +37,7 @@ import java.io.File
  * - 下拉刷新与品牌进度条
  * - Cookie 状态持久化（购物车/登录态不丢失）
  * - 原生文件下载器（PDF 手册/规格书/配件清单）
+ * - 实时网络状态监测与断网自动重连恢复
  * - WhatsApp/邮件/电话 External Intent 跳转
  * - 相机拍照/相册选图通道 (FileProvider)
  * - DeepLink 域名跳转与桌面快捷菜单 (Shortcuts)
@@ -46,6 +49,10 @@ class MainActivity : Activity() {
     private lateinit var swipeRefreshLayout: SwipeRefreshLayout
     private lateinit var webView: WebView
     private lateinit var progressBar: ProgressBar
+
+    private lateinit var connectivityManager: ConnectivityManager
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var isOfflineState = false
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var cameraImageUri: Uri? = null
@@ -64,6 +71,7 @@ class MainActivity : Activity() {
         setupInsets()
         setupSwipeRefresh()
         setupWebView()
+        setupNetworkCallback()
 
         val initialUrl = intent?.dataString ?: HOME_URL
         webView.loadUrl(initialUrl)
@@ -106,6 +114,31 @@ class MainActivity : Activity() {
         }
         swipeRefreshLayout.setOnRefreshListener {
             webView.reload()
+        }
+    }
+
+    private fun setupNetworkCallback() {
+        connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        networkCallback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                runOnUiThread {
+                    if (isOfflineState) {
+                        isOfflineState = false
+                        Toast.makeText(this@MainActivity, "网络已重连，正在恢复页面...", Toast.LENGTH_SHORT).show()
+                        webView.reload()
+                    }
+                }
+            }
+
+            override fun onLost(network: Network) {
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "网络连接已断开", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            connectivityManager.registerDefaultNetworkCallback(networkCallback!!)
         }
     }
 
@@ -191,6 +224,7 @@ class MainActivity : Activity() {
                 progressBar.visibility = View.GONE
 
                 if (request?.isForMainFrame == true) {
+                    isOfflineState = true
                     val errorHtml = """
                         <!DOCTYPE html>
                         <html>
@@ -354,6 +388,13 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        networkCallback?.let {
+            try {
+                connectivityManager.unregisterNetworkCallback(it)
+            } catch (e: Exception) {
+                // ignore
+            }
+        }
         webView.stopLoading()
         webView.destroy()
         super.onDestroy()

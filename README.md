@@ -9,6 +9,9 @@
 - 桌面快捷菜单（App Shortcuts）：长按桌面图标快速触发「搜索配件」或「发图询价」
 - 域名深度链接（Deep Linking）：支持自动接管 `https://atsglobalparts.com/*` 链接并在 App 内打开
 - 页面加载体验：顶部微型品牌加载进度条 + 下拉刷新（SwipeRefreshLayout）
+- 原生文件下载器：点击 PDF 手册/配件规格书时自动调用 `DownloadManager` 在后台下载
+- Cookie 状态持久化：开启 `CookieManager.flush()`，保持购物车与登录状态
+- 实时网络监测与重连恢复：`ConnectivityManager` 监听网络状态，网络断开提示，重连后自动恢复页面
 - 照片询价通道：`WebChromeClient` + `FileProvider` 支持调起相机实时拍摄零件或从图库选图
 - WhatsApp & 邮件拉起：点击网页上 WhatsApp/wa.me/mailto 链接时直接拉起对应应用
 - 离线网络兜底：网络连接异常时展示友好卡片与重试按钮
