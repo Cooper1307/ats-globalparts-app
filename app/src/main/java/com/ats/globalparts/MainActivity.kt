@@ -26,7 +26,7 @@ import java.io.File
 
 /**
  * 打开 ATS 汽配站的入口页。
- * 第一版用 WebView 直接承载官网，支持下拉刷新、进度条、WhatsApp/邮件跳转、相机拍照/相册选图、断网兜底及双击退出防误触。
+ * 第一版用 WebView 直接承载官网，支持下拉刷新、进度条、WhatsApp/邮件跳转、相机拍照/相册选图、DeepLink 跳转、桌面快捷菜单、断网兜底及双击退出防误触。
  */
 class MainActivity : Activity() {
 
@@ -53,7 +53,17 @@ class MainActivity : Activity() {
         setupSwipeRefresh()
         setupWebView()
 
-        webView.loadUrl(HOME_URL)
+        val initialUrl = intent?.dataString ?: HOME_URL
+        webView.loadUrl(initialUrl)
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val targetUrl = intent?.dataString
+        if (!targetUrl.isNullOrEmpty()) {
+            webView.loadUrl(targetUrl)
+        }
     }
 
     private fun setupInsets() {

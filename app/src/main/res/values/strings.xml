@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ATS 汽配</string>
+    <string name="shortcut_search">搜索配件</string>
+    <string name="shortcut_search_long">快速搜索叉车与搬运车配件</string>
+    <string name="shortcut_quote">发图询价</string>
+    <string name="shortcut_quote_long">发送零件照片请求快速报价</string>
 </resources>

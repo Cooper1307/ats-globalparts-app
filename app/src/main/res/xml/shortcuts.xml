@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <shortcut
+        android:shortcutId="quick_search"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_search"
+        android:shortcutShortLabel="@string/shortcut_search"
+        android:shortcutLongLabel="@string/shortcut_search_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.ats.globalparts"
+            android:targetClass="com.ats.globalparts.MainActivity"
+            android:data="https://atsglobalparts.com/?s=" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="photo_quote"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_camera"
+        android:shortcutShortLabel="@string/shortcut_quote"
+        android:shortcutLongLabel="@string/shortcut_quote_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.ats.globalparts"
+            android:targetClass="com.ats.globalparts.MainActivity"
+            android:data="https://atsglobalparts.com/#quick-quote" />
+    </shortcut>
+
+</shortcuts>
