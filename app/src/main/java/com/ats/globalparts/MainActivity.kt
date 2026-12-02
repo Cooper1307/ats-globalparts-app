@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.view.WindowInsets
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -13,15 +14,20 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import java.io.File
 
 /**
  * 打开 ATS 汽配站的入口页。
- * 第一版用 WebView 直接承载官网，支持图片选择、网络断开兜底及 Insets 适配。
+ * 第一版用 WebView 直接承载官网，支持相机拍照/相册选图、断网兜底及双击退出防误触。
  */
 class MainActivity : Activity() {
 
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var cameraImageUri: Uri? = null
+    private var backPressedTime: Long = 0
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,6 +68,8 @@ class MainActivity : Activity() {
             javaScriptEnabled = true
             domStorageEnabled = true
             allowFileAccess = true
+            builtInZoomControls = true
+            displayZoomControls = false
         }
 
         webView.webViewClient = object : WebViewClient() {
@@ -112,17 +120,43 @@ class MainActivity : Activity() {
                 this@MainActivity.filePathCallback?.onReceiveValue(null)
                 this@MainActivity.filePathCallback = filePathCallback
 
-                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                var takePictureIntent: Intent? = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                if (takePictureIntent?.resolveActivity(packageManager) != null) {
+                    val photoFile: File? = try {
+                        File.createTempFile("ATS_PART_", ".jpg", cacheDir)
+                    } catch (e: Exception) {
+                        null
+                    }
+                    if (photoFile != null) {
+                        cameraImageUri = FileProvider.getUriForFile(
+                            this@MainActivity,
+                            "$packageName.fileprovider",
+                            photoFile
+                        )
+                        takePictureIntent.putExtra(MediaStore.EXTRA_OUTPUT, cameraImageUri)
+                    } else {
+                        takePictureIntent = null
+                    }
+                } else {
+                    takePictureIntent = null
+                }
+
+                val contentSelectionIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "image/*"
                 }
 
+                val intentArray: Array<Intent> = takePictureIntent?.let { arrayOf(it) } ?: emptyArray()
+
+                val chooserIntent = Intent(Intent.ACTION_CHOOSER).apply {
+                    putExtra(Intent.EXTRA_INTENT, contentSelectionIntent)
+                    putExtra(Intent.EXTRA_TITLE, "选择照片或拍摄零件")
+                    putExtra(Intent.EXTRA_INITIAL_INTENTS, intentArray)
+                }
+
                 return try {
                     @Suppress("DEPRECATION")
-                    startActivityForResult(
-                        Intent.createChooser(intent, "选择照片"),
-                        FILE_CHOOSER_REQUEST_CODE
-                    )
+                    startActivityForResult(chooserIntent, FILE_CHOOSER_REQUEST_CODE)
                     true
                 } catch (e: Exception) {
                     this@MainActivity.filePathCallback?.onReceiveValue(null)
@@ -138,18 +172,23 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == FILE_CHOOSER_REQUEST_CODE) {
-            val results: Array<Uri>? = if (resultCode == RESULT_OK && data != null) {
-                val dataString = data.dataString
-                if (dataString != null) {
-                    arrayOf(Uri.parse(dataString))
+            val results: Array<Uri>? = if (resultCode == RESULT_OK) {
+                if (data == null || data.data == null) {
+                    cameraImageUri?.let { arrayOf(it) }
                 } else {
-                    null
+                    val dataString = data.dataString
+                    if (dataString != null) {
+                        arrayOf(Uri.parse(dataString))
+                    } else {
+                        null
+                    }
                 }
             } else {
                 null
             }
             filePathCallback?.onReceiveValue(results)
             filePathCallback = null
+            cameraImageUri = null
         }
     }
 
@@ -158,8 +197,13 @@ class MainActivity : Activity() {
         if (webView.canGoBack()) {
             webView.goBack()
         } else {
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
+            if (System.currentTimeMillis() - backPressedTime > 2000) {
+                Toast.makeText(this, "再按一次退出 ATS 汽配", Toast.LENGTH_SHORT).show()
+                backPressedTime = System.currentTimeMillis()
+            } else {
+                @Suppress("DEPRECATION")
+                super.onBackPressed()
+            }
         }
     }
 

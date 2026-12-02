@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand_navy">#0F172A</color>
+    <color name="brand_navy">#1C4482</color>
     <color name="brand_blue">#0284C7</color>
-    <color name="ic_launcher_background">#0F172A</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
 </resources>
