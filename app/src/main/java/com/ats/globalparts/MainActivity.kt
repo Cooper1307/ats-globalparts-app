@@ -2,29 +2,39 @@ package com.ats.globalparts
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.view.View
 import android.view.WindowInsets
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import java.io.File
 
 /**
  * 打开 ATS 汽配站的入口页。
- * 第一版用 WebView 直接承载官网，支持相机拍照/相册选图、断网兜底及双击退出防误触。
+ * 第一版用 WebView 直接承载官网，支持下拉刷新、进度条、WhatsApp/邮件跳转、相机拍照/相册选图、断网兜底及双击退出防误触。
  */
 class MainActivity : Activity() {
 
+    private lateinit var rootLayout: View
+    private lateinit var swipeRefreshLayout: SwipeRefreshLayout
     private lateinit var webView: WebView
+    private lateinit var progressBar: ProgressBar
+
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var cameraImageUri: Uri? = null
     private var backPressedTime: Long = 0
@@ -34,8 +44,13 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        rootLayout = findViewById(R.id.rootLayout)
+        swipeRefreshLayout = findViewById(R.id.swipeRefreshLayout)
         webView = findViewById(R.id.webView)
+        progressBar = findViewById(R.id.progressBar)
+
         setupInsets()
+        setupSwipeRefresh()
         setupWebView()
 
         webView.loadUrl(HOME_URL)
@@ -43,14 +58,14 @@ class MainActivity : Activity() {
 
     private fun setupInsets() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            webView.setOnApplyWindowInsetsListener { v, insets ->
+            rootLayout.setOnApplyWindowInsetsListener { v, insets ->
                 val sysInsets = insets.getInsets(WindowInsets.Type.systemBars())
                 v.setPadding(sysInsets.left, sysInsets.top, sysInsets.right, sysInsets.bottom)
                 insets
             }
         } else {
             @Suppress("DEPRECATION")
-            webView.setOnApplyWindowInsetsListener { v, insets ->
+            rootLayout.setOnApplyWindowInsetsListener { v, insets ->
                 v.setPadding(
                     insets.systemWindowInsetLeft,
                     insets.systemWindowInsetTop,
@@ -62,23 +77,66 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun setupSwipeRefresh() {
+        swipeRefreshLayout.setColorSchemeColors(Color.parseColor("#0284C7"), Color.parseColor("#1C4482"))
+        swipeRefreshLayout.setOnChildScrollUpCallback { _, _ ->
+            webView.scrollY > 0
+        }
+        swipeRefreshLayout.setOnRefreshListener {
+            webView.reload()
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
             allowFileAccess = true
-            builtInZoomControls = true
-            displayZoomControls = false
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            cacheMode = WebSettings.LOAD_DEFAULT
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            }
+
+            val defaultUserAgent = userAgentString
+            userAgentString = "$defaultUserAgent ATSApp/1.0"
         }
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val url = request?.url?.toString() ?: return false
+                return handleExternalUrl(url)
+            }
+
+            @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+            @Deprecated("Deprecated in Java")
+            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                return handleExternalUrl(url ?: "")
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                swipeRefreshLayout.isRefreshing = false
+                progressBar.visibility = View.GONE
+            }
+
             override fun onReceivedError(
                 view: WebView?,
                 request: WebResourceRequest?,
                 error: WebResourceError?
             ) {
                 super.onReceivedError(view, request, error)
+                swipeRefreshLayout.isRefreshing = false
+                progressBar.visibility = View.GONE
+
                 if (request?.isForMainFrame == true) {
                     val errorHtml = """
                         <!DOCTYPE html>
@@ -112,6 +170,16 @@ class MainActivity : Activity() {
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                if (newProgress < 100) {
+                    progressBar.visibility = View.VISIBLE
+                    progressBar.progress = newProgress
+                } else {
+                    progressBar.visibility = View.GONE
+                }
+                super.onProgressChanged(view, newProgress)
+            }
+
             override fun onShowFileChooser(
                 webView: WebView?,
                 filePathCallback: ValueCallback<Array<Uri>>?,
@@ -167,6 +235,26 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun handleExternalUrl(url: String): Boolean {
+        if (url.startsWith("whatsapp://") || url.contains("wa.me") || url.startsWith("mailto:") || url.startsWith("tel:")) {
+            return try {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                startActivity(intent)
+                true
+            } catch (e: ActivityNotFoundException) {
+                if (url.startsWith("whatsapp://") || url.contains("wa.me")) {
+                    Toast.makeText(this, "未检测到 WhatsApp 应用", Toast.LENGTH_SHORT).show()
+                } else if (url.startsWith("mailto:")) {
+                    Toast.makeText(this, "未检测到邮件应用", Toast.LENGTH_SHORT).show()
+                } else if (url.startsWith("tel:")) {
+                    Toast.makeText(this, "未检测到电话应用", Toast.LENGTH_SHORT).show()
+                }
+                true
+            }
+        }
+        return false
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
@@ -205,6 +293,12 @@ class MainActivity : Activity() {
                 super.onBackPressed()
             }
         }
+    }
+
+    override fun onDestroy() {
+        webView.stopLoading()
+        webView.destroy()
+        super.onDestroy()
     }
 
     private companion object {

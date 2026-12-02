@@ -2,11 +2,15 @@
 
 汽配独立站 atsglobalparts.com 的安卓 App。
 
-当前状态：第一版是 WebView 套壳（打开官网），已具备完整的上架轻量完成度：
-- 自定义应用图标（支持 Adaptive Icon 与 Vector 回退）
-- System Bar / Edge-to-Edge Window Insets 沉浸适配
-- `WebChromeClient` 照片选择器（支持从图库选图上传询价/配件识别照片）
-- 网络连接异常兜底提示与重试加载机制
+当前状态：第一版是 WebView 套壳（打开官网），已具备完整的上架轻量完成度与交互体验优化：
+- 官方应用图标：直接基于独立站官方 Logo（`公司logo图.png`）生成 Adaptive Icon 与全密度高清图标
+- 品牌冷启动屏：匹配 ATS 品牌蓝白色调 Splash 窗口，消除白屏等待感
+- 全全面屏沉浸适配：System Bar / Edge-to-Edge Window Insets 自动避让状态栏与手势导航条
+- 页面加载体验：顶部微型品牌加载进度条 + 下拉刷新（SwipeRefreshLayout）
+- 照片询价通道：`WebChromeClient` + `FileProvider` 支持调起相机实时拍摄零件或从图库选图
+- WhatsApp & 邮件拉起：点击网页上 WhatsApp/wa.me/mailto 链接时直接拉起对应应用
+- 离线网络兜底：网络连接异常时展示友好卡片与重试按钮
+- 退出防误触：根页面双击返回键提示并退出，避免误触直接关闭应用
 
 后续根据业务需要可逐步扩展原生功能。
 
