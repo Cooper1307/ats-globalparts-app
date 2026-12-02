@@ -2,7 +2,13 @@
 
 汽配独立站 atsglobalparts.com 的安卓 App。
 
-当前状态：第一版是 WebView 套壳（打开官网），后续逐步换原生页面。
+当前状态：第一版是 WebView 套壳（打开官网），已具备完整的上架轻量完成度：
+- 自定义应用图标（支持 Adaptive Icon 与 Vector 回退）
+- System Bar / Edge-to-Edge Window Insets 沉浸适配
+- `WebChromeClient` 照片选择器（支持从图库选图上传询价/配件识别照片）
+- 网络连接异常兜底提示与重试加载机制
+
+后续根据业务需要可逐步扩展原生功能。
 
 ## 开发环境
 - Android Studio 2026.2.2（装在 `D:\MyData\installations\Android\AndroidStudio`）
