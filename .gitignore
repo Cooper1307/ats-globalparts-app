@@ -1,0 +1,23 @@
+# Gradle / build outputs
+.gradle/
+build/
+.kotlin/
+.cxx/
+.externalNativeBuild/
+captures/
+
+# IDE
+*.iml
+.idea/
+.DS_Store
+
+# Local config (contains machine-specific SDK path)
+local.properties
+
+# Build artifacts
+*.apk
+*.aab
+
+# Signing keys — never commit these
+*.keystore
+*.jks
