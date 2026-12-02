@@ -2,15 +2,20 @@ package com.ats.globalparts
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.DownloadManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.MediaStore
 import android.view.View
 import android.view.WindowInsets
+import android.webkit.CookieManager
+import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -26,7 +31,14 @@ import java.io.File
 
 /**
  * 打开 ATS 汽配站的入口页。
- * 第一版用 WebView 直接承载官网，支持下拉刷新、进度条、WhatsApp/邮件跳转、相机拍照/相册选图、DeepLink 跳转、桌面快捷菜单、断网兜底及双击退出防误触。
+ * 第一版用 WebView 直接承载官网，支持：
+ * - 下拉刷新与品牌进度条
+ * - Cookie 状态持久化（购物车/登录态不丢失）
+ * - 原生文件下载器（PDF 手册/规格书/配件清单）
+ * - WhatsApp/邮件/电话 External Intent 跳转
+ * - 相机拍照/相册选图通道 (FileProvider)
+ * - DeepLink 域名跳转与桌面快捷菜单 (Shortcuts)
+ * - 断网兜底卡片与双击退出防误触
  */
 class MainActivity : Activity() {
 
@@ -101,6 +113,12 @@ class MainActivity : Activity() {
     private fun setupWebView() {
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.setAcceptCookie(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            cookieManager.setAcceptThirdPartyCookies(webView, true)
+        }
+
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -115,6 +133,30 @@ class MainActivity : Activity() {
 
             val defaultUserAgent = userAgentString
             userAgentString = "$defaultUserAgent ATSApp/1.0"
+        }
+
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+            try {
+                val request = DownloadManager.Request(Uri.parse(url)).apply {
+                    setMimeType(mimetype)
+                    addRequestHeader("User-Agent", userAgent)
+                    val cookie = CookieManager.getInstance().getCookie(url)
+                    if (!cookie.isNullOrEmpty()) {
+                        addRequestHeader("Cookie", cookie)
+                    }
+                    val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
+                    setTitle(fileName)
+                    setDescription("正在下载文件...")
+                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                }
+
+                val downloadManager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                downloadManager.enqueue(request)
+                Toast.makeText(this, "正在开始下载...", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "下载失败，请重试", Toast.LENGTH_SHORT).show()
+            }
         }
 
         webView.webViewClient = object : WebViewClient() {
@@ -136,6 +178,7 @@ class MainActivity : Activity() {
                 super.onPageFinished(view, url)
                 swipeRefreshLayout.isRefreshing = false
                 progressBar.visibility = View.GONE
+                CookieManager.getInstance().flush()
             }
 
             override fun onReceivedError(
@@ -303,6 +346,11 @@ class MainActivity : Activity() {
                 super.onBackPressed()
             }
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        CookieManager.getInstance().flush()
     }
 
     override fun onDestroy() {
