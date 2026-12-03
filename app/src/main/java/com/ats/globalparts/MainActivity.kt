@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -14,6 +16,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.view.ContextMenu
+import android.view.MenuItem
 import android.view.View
 import android.view.WindowInsets
 import android.webkit.CookieManager
@@ -37,6 +41,7 @@ import java.io.File
  * - 下拉刷新与品牌进度条
  * - Cookie 状态持久化（购物车/登录态不丢失）
  * - 原生文件下载器（PDF 手册/规格书/配件清单）
+ * - 原生长按菜单（图片保存/分享，链接复制/分享）
  * - 实时网络状态监测与断网自动重连恢复
  * - WhatsApp/邮件/电话 External Intent 跳转
  * - 相机拍照/相册选图通道 (FileProvider)
@@ -145,6 +150,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        registerForContextMenu(webView) // 注册长按菜单
 
         val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
@@ -169,27 +175,7 @@ class MainActivity : Activity() {
         }
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
-            try {
-                val request = DownloadManager.Request(Uri.parse(url)).apply {
-                    setMimeType(mimetype)
-                    addRequestHeader("User-Agent", userAgent)
-                    val cookie = CookieManager.getInstance().getCookie(url)
-                    if (!cookie.isNullOrEmpty()) {
-                        addRequestHeader("Cookie", cookie)
-                    }
-                    val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
-                    setTitle(fileName)
-                    setDescription("正在下载文件...")
-                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-                }
-
-                val downloadManager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                downloadManager.enqueue(request)
-                Toast.makeText(this, "正在开始下载...", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                Toast.makeText(this, "下载失败，请重试", Toast.LENGTH_SHORT).show()
-            }
+            downloadFile(url, userAgent, contentDisposition, mimetype)
         }
 
         webView.webViewClient = object : WebViewClient() {
@@ -342,6 +328,76 @@ class MainActivity : Activity() {
         return false
     }
 
+    override fun onCreateContextMenu(menu: ContextMenu?, v: View?, menuInfo: ContextMenu.ContextMenuInfo?) {
+        super.onCreateContextMenu(menu, v, menuInfo)
+        val hitTestResult = webView.hitTestResult
+        when (hitTestResult.type) {
+            WebView.HitTestResult.IMAGE_TYPE,
+            WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
+                menu?.setHeaderTitle("图片操作")
+                menu?.add(0, MENU_ID_SAVE_IMAGE, 0, "保存图片到手机")
+                menu?.add(0, MENU_ID_SHARE_LINK, 0, "分享图片链接")
+            }
+            WebView.HitTestResult.SRC_ANCHOR_TYPE -> {
+                menu?.setHeaderTitle("网页链接操作")
+                menu?.add(0, MENU_ID_COPY_LINK, 0, "复制链接")
+                menu?.add(0, MENU_ID_SHARE_LINK, 0, "分享链接")
+            }
+        }
+    }
+
+    override fun onContextItemSelected(item: MenuItem): Boolean {
+        val hitTestResult = webView.hitTestResult
+        val extraUrl = hitTestResult.extra ?: return super.onContextItemSelected(item)
+
+        when (item.itemId) {
+            MENU_ID_SAVE_IMAGE -> {
+                val mimeType = "image/jpeg" // fallback
+                downloadFile(extraUrl, webView.settings.userAgentString, null, mimeType)
+                return true
+            }
+            MENU_ID_COPY_LINK -> {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val clip = ClipData.newPlainText("ATS Parts Link", extraUrl)
+                clipboard.setPrimaryClip(clip)
+                Toast.makeText(this, "链接已复制", Toast.LENGTH_SHORT).show()
+                return true
+            }
+            MENU_ID_SHARE_LINK -> {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, extraUrl)
+                }
+                startActivity(Intent.createChooser(shareIntent, "分享链接至"))
+                return true
+            }
+        }
+        return super.onContextItemSelected(item)
+    }
+
+    private fun downloadFile(url: String, userAgent: String?, contentDisposition: String?, mimetype: String?) {
+        try {
+            val request = DownloadManager.Request(Uri.parse(url)).apply {
+                setMimeType(mimetype)
+                addRequestHeader("User-Agent", userAgent)
+                val cookie = CookieManager.getInstance().getCookie(url)
+                if (!cookie.isNullOrEmpty()) {
+                    addRequestHeader("Cookie", cookie)
+                }
+                val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
+                setTitle(fileName)
+                setDescription("正在保存...")
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+            }
+            val downloadManager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            downloadManager.enqueue(request)
+            Toast.makeText(this, "开始下载...", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "下载失败，请重试", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
@@ -403,5 +459,8 @@ class MainActivity : Activity() {
     private companion object {
         const val HOME_URL = "https://atsglobalparts.com"
         const val FILE_CHOOSER_REQUEST_CODE = 1001
+        const val MENU_ID_SAVE_IMAGE = 1
+        const val MENU_ID_COPY_LINK = 2
+        const val MENU_ID_SHARE_LINK = 3
     }
 }
